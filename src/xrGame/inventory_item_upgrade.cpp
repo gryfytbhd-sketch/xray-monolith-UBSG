@@ -262,10 +262,10 @@ bool CInventoryItem::pre_install_upgrade()
 	CWeaponMagazinedWGrenade* wg = smart_cast<CWeaponMagazinedWGrenade*>(this);
 	if (wg && wg->get_ShotgunStatus() != ALife::eAddonDisabled)
 	{
-		// Check before unloading either magazine or removing other addons.
-		if (wg->ShotgunAttachable() && wg->IsShotgunAttached() && !wg->CanDetach(wg->GetShotgunName().c_str()))
+		// Detach unloads the underbarrel and restores rifle mode before rifle unload callbacks can change eligibility.
+		if (wg->ShotgunAttachable() && wg->IsShotgunAttached() && !wg->Detach(wg->GetShotgunName().c_str(), true))
 			return false;
-		if (wg->GrenadeLauncherAttachable() && wg->IsGrenadeLauncherAttached() && !wg->CanDetach(wg->GetGrenadeLauncherName().c_str()))
+		if (wg->GrenadeLauncherAttachable() && wg->IsGrenadeLauncherAttached() && !wg->Detach(wg->GetGrenadeLauncherName().c_str(), true))
 			return false;
 	}
 
@@ -298,12 +298,7 @@ bool CInventoryItem::pre_install_upgrade()
 		}
 		if (weapon->GrenadeLauncherAttachable() && weapon->IsGrenadeLauncherAttached())
 		{
-			if (!weapon->Detach(weapon->GetGrenadeLauncherName().c_str(), true) && weapon->get_ShotgunStatus() != ALife::eAddonDisabled)
-				return false;
-		}
-		if (weapon->ShotgunAttachable() && weapon->IsShotgunAttached())
-		{
-			return weapon->Detach(weapon->GetShotgunName().c_str(), true);
+			weapon->Detach(weapon->GetGrenadeLauncherName().c_str(), true);
 		}
 	}
 	return true;
