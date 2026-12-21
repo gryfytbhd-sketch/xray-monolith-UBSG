@@ -469,7 +469,7 @@ void CWeapon::SwitchZoomType()
 		{
             SetZoomTypeAndParams(1);
 		}
-        else if (IsGrenadeLauncherAttached())
+        else if (IsGrenadeLauncherAttached() || IsShotgunAttached())
 		{
             ToggleGrenadeLauncher();
             return;
@@ -503,7 +503,7 @@ void CWeapon::ToggleGrenadeLauncher()
 		zoomTypeBeforeLauncher = m_zoomtype;
 	}
 
-	if (IsGrenadeLauncherAttached())
+	if (IsGrenadeLauncherAttached() || IsShotgunAttached())
 	{
 		isGrenadeLauncherActive = !isGrenadeLauncherActive;
 		SwitchState(eSwitch);
@@ -605,35 +605,8 @@ void CWeapon::ForceUpdateFireParticles()
 	}
 }
 
-void CWeapon::Load(LPCSTR section)
+void CWeapon::LoadRecoil(LPCSTR section, CameraRecoil& cam_recoil, CameraRecoil& zoom_cam_recoil)
 {
-	inherited::Load(section);
-	CShootingObject::Load(section);
-
-	if (pSettings->line_exist(section, "flame_particles_2"))
-		m_sFlameParticles2 = pSettings->r_string(section, "flame_particles_2");
-
-	// load ammo classes
-	m_ammoTypes.clear();
-	LPCSTR S = pSettings->r_string(section, "ammo_class");
-	if (S && S[0])
-	{
-		string128 _ammoItem;
-		int count = _GetItemCount(S);
-		for (int it = 0; it < count; ++it)
-		{
-			_GetItem(S, it, _ammoItem);
-			m_ammoTypes.push_back(_ammoItem);
-		}
-	}
-
-	iAmmoElapsed = pSettings->r_s32(section, "ammo_elapsed");
-	iMagazineSize = pSettings->r_s32(section, "ammo_mag_size");
-
-	////////////////////////////////////////////////////
-	// дисперсия стрельбы
-
-	//подбрасывание камеры во время отдачи
 	u8 rm = READ_IF_EXISTS(pSettings, r_u8, section, "cam_return", 1);
 	cam_recoil.ReturnMode = (rm == 1);
 
@@ -739,6 +712,38 @@ void CWeapon::Load(LPCSTR section)
 	{
 		zoom_cam_recoil.DispersionFrac = _abs(pSettings->r_float(section, "zoom_cam_dispersion_frac"));
 	}
+}
+
+void CWeapon::Load(LPCSTR section)
+{
+	inherited::Load(section);
+	CShootingObject::Load(section);
+
+	if (pSettings->line_exist(section, "flame_particles_2"))
+		m_sFlameParticles2 = pSettings->r_string(section, "flame_particles_2");
+
+	// load ammo classes
+	m_ammoTypes.clear();
+	LPCSTR S = pSettings->r_string(section, "ammo_class");
+	if (S && S[0])
+	{
+		string128 _ammoItem;
+		int count = _GetItemCount(S);
+		for (int it = 0; it < count; ++it)
+		{
+			_GetItem(S, it, _ammoItem);
+			m_ammoTypes.push_back(_ammoItem);
+		}
+	}
+
+	iAmmoElapsed = pSettings->r_s32(section, "ammo_elapsed");
+	iMagazineSize = pSettings->r_s32(section, "ammo_mag_size");
+
+	////////////////////////////////////////////////////
+	// дисперсия стрельбы
+
+	//подбрасывание камеры во время отдачи
+	LoadRecoil(section, cam_recoil, zoom_cam_recoil);
 
 	m_pdm.m_fPDM_disp_base = pSettings->r_float(section, "PDM_disp_base");
 	m_pdm.m_fPDM_disp_vel_factor = pSettings->r_float(section, "PDM_disp_vel_factor");
@@ -788,6 +793,8 @@ void CWeapon::Load(LPCSTR section)
 	m_eGrenadeLauncherStatus = (ALife::EWeaponAddonStatus)pSettings->r_s32(section, "grenade_launcher_status");
 	m_bUseEngineAttachments = READ_IF_EXISTS(pSettings, r_bool, section, "use_engine_attachments", true);
 	m_bHandleZoomParameters = READ_IF_EXISTS(pSettings, r_bool, section, "handle_zoom_parameters", true);
+
+	m_eShotgunStatus = (ALife::EWeaponAddonStatus)READ_IF_EXISTS(pSettings, r_s32, section, "underbarrel_shotgun_status", 0);
 
 	m_altAimPos = READ_IF_EXISTS(pSettings, r_bool, section, "use_alt_aim_hud", false);
 
@@ -858,6 +865,11 @@ void CWeapon::Load(LPCSTR section)
 		m_sGrenadeLauncherName = pSettings->r_string(section, "grenade_launcher_name");
 		m_iGrenadeLauncherX = pSettings->r_s32(section, "grenade_launcher_x");
 		m_iGrenadeLauncherY = pSettings->r_s32(section, "grenade_launcher_y");
+	}
+
+	if (m_eShotgunStatus == ALife::eAddonAttachable)
+	{
+		m_sShotgunName = pSettings->r_string(section, "shotgun_name");
 	}
 
 	InitAddons();
@@ -1063,7 +1075,7 @@ void CWeapon::SetSilencerBoneHidden(bool hidden)
 	UpdateAddonsVisibility();
 }
 
-void CWeapon::LoadFireParams(LPCSTR section)
+void CWeapon::LoadRecoilDispersion(LPCSTR section, CameraRecoil& cam_recoil, CameraRecoil& zoom_cam_recoil)
 {
 	cam_recoil.Dispersion = deg2rad(pSettings->r_float(section, "cam_dispersion"));
 	cam_recoil.DispersionInc = 0.0f;
@@ -1084,7 +1096,11 @@ void CWeapon::LoadFireParams(LPCSTR section)
 	{
 		zoom_cam_recoil.DispersionInc = deg2rad(pSettings->r_float(section, "zoom_cam_dispersion_inc"));
 	}
+}
 
+void CWeapon::LoadFireParams(LPCSTR section)
+{
+	LoadRecoilDispersion(section, cam_recoil, zoom_cam_recoil);
 	CShootingObject::LoadFireParams(section);
 };
 
@@ -1222,6 +1238,12 @@ void CWeapon::net_Export(NET_Packet& P)
 
 void CWeapon::net_Import(NET_Packet& P)
 {
+	ImportWeaponData(P);
+}
+
+bool CWeapon::ImportWeaponData(NET_Packet& P, bool importAmmo)
+{
+	bool ammoImported = false;
 	inherited::net_Import(P);
 
 	float _cond;
@@ -1252,29 +1274,20 @@ void CWeapon::net_Import(NET_Packet& P)
 		if (Zoom) OnZoomIn();
 		else OnZoomOut();
 	};
-	switch (wstate)
+	if (importAmmo && wstate != eFire && wstate != eFire2 && wstate != eSwitch && wstate != eReload)
 	{
-	case eFire:
-	case eFire2:
-	case eSwitch:
-	case eReload:
-		{
-		}
-		break;
-	default:
-		{
 		if (ammoType >= m_ammoTypes.size())
-				Msg("!! Weapon [%d], State - [%d]", ID(), wstate);
-			else
-			{
-				m_ammoType = ammoType;
-				SetAmmoElapsed((ammo_elapsed));
-			}
+			Msg("!! Weapon [%d], State - [%d]", ID(), wstate);
+		else
+		{
+			m_ammoType = ammoType;
+			SetAmmoElapsed(ammo_elapsed);
+			ammoImported = true;
 		}
-		break;
 	}
 
 	VERIFY((u32) iAmmoElapsed == m_magazine.size());
+	return ammoImported;
 }
 
 void CWeapon::save(NET_Packet& output_packet)
@@ -1327,12 +1340,13 @@ void CWeapon::OnEvent(NET_Packet& P, u16 type)
 			P.r_u8();
 			u8 AmmoElapsed = P.r_u8();
 			u8 NextAmmo = P.r_u8();
-			if (NextAmmo == undefined_ammo_type)
-				m_set_next_ammoType_on_reload = undefined_ammo_type;
-			else
+			// This event has no magazine selector or shell order. UBSG clients use the full ammo update.
+			const bool client = OnClient();
+			if (!client || m_eShotgunStatus == ALife::eAddonDisabled)
+			{
 				m_set_next_ammoType_on_reload = NextAmmo;
-
-			if (OnClient()) SetAmmoElapsed(int(AmmoElapsed));
+				if (client) SetAmmoElapsed(int(AmmoElapsed));
+			}
 			OnStateSwitch(u32(state), GetState());
 		}
 		break;
@@ -2017,6 +2031,16 @@ bool CWeapon::IsGrenadeLauncherAttached() const
 		ALife::eAddonPermanent == m_eGrenadeLauncherStatus;
 }
 
+bool CWeapon::IsShotgunAttached() const
+{
+	if (!m_bUseEngineAttachments)
+		return false;
+
+	return (ALife::eAddonAttachable == m_eShotgunStatus &&
+			0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonShotgun)) ||
+		ALife::eAddonPermanent == m_eShotgunStatus;
+}
+
 bool CWeapon::IsScopeAttached() const
 {
 	if (!m_bUseEngineAttachments)
@@ -2045,6 +2069,11 @@ bool CWeapon::GrenadeLauncherAttachable()
 	return (ALife::eAddonAttachable == m_eGrenadeLauncherStatus);
 }
 
+bool CWeapon::ShotgunAttachable()
+{
+	return m_bUseEngineAttachments && m_eShotgunStatus == ALife::eAddonAttachable;
+}
+
 bool CWeapon::ScopeAttachable()
 {
 	if (!m_bUseEngineAttachments)
@@ -2064,6 +2093,7 @@ bool CWeapon::SilencerAttachable()
 #define WPN_SCOPE "wpn_scope"
 #define WPN_SILENCER "wpn_silencer"
 #define WPN_GRENADE_LAUNCHER "wpn_launcher"
+#define WPN_SHOTGUN_LAUNCHER "wpn_shotgun"
 #define WPN_SCOPED_HIDE "wpn_scoped_hide"
 #define WPN_SCOPED_UNHIDE "wpn_scoped_unhide"
 
@@ -2078,6 +2108,7 @@ void CWeapon::UpdateHUDAddonsVisibility()
 	static shared_str wpn_scope = WPN_SCOPE;
 	static shared_str wpn_silencer = WPN_SILENCER;
 	static shared_str wpn_grenade_launcher = WPN_GRENADE_LAUNCHER;
+	static shared_str wpn_shotgun_launcher = WPN_SHOTGUN_LAUNCHER;
 	static shared_str wpn_scoped_hide = WPN_SCOPED_HIDE;
 	static shared_str wpn_scoped_unhide = WPN_SCOPED_UNHIDE;
 
@@ -2118,7 +2149,7 @@ void CWeapon::UpdateHUDAddonsVisibility()
 
 	if (GrenadeLauncherAttachable())
 	{
-		HudItemData()->set_bone_visible(wpn_grenade_launcher, IsGrenadeLauncherAttached());
+		HudItemData()->set_bone_visible(wpn_grenade_launcher, IsGrenadeLauncherAttached(), TRUE);
 	}
 	if (m_eGrenadeLauncherStatus == ALife::eAddonDisabled)
 	{
@@ -2126,6 +2157,9 @@ void CWeapon::UpdateHUDAddonsVisibility()
 	}
 	else if (m_eGrenadeLauncherStatus == ALife::eAddonPermanent)
 		HudItemData()->set_bone_visible(wpn_grenade_launcher, TRUE, TRUE);
+
+	if (m_eShotgunStatus != ALife::eAddonDisabled)
+		HudItemData()->set_bone_visible(wpn_shotgun_launcher, IsShotgunAttached(), TRUE);
 }
 
 void CWeapon::UpdateAddonsVisibility()
@@ -2136,6 +2170,7 @@ void CWeapon::UpdateAddonsVisibility()
 	static shared_str wpn_scope = WPN_SCOPE;
 	static shared_str wpn_silencer = WPN_SILENCER;
 	static shared_str wpn_grenade_launcher = WPN_GRENADE_LAUNCHER;
+	static shared_str wpn_shotgun_launcher = WPN_SHOTGUN_LAUNCHER;
 
 	IKinematics* pWeaponVisual = smart_cast<IKinematics*>(Visual());
 	R_ASSERT(pWeaponVisual);
@@ -2187,26 +2222,20 @@ void CWeapon::UpdateAddonsVisibility()
 	}
 
 	bone_id = pWeaponVisual->LL_BoneID(wpn_grenade_launcher);
-	if (GrenadeLauncherAttachable())
+	const BOOL grenadeAttached = IsGrenadeLauncherAttached() ? TRUE : FALSE;
+	if (bone_id != BI_NONE && pWeaponVisual->LL_GetBoneVisible(bone_id) != grenadeAttached)
+		pWeaponVisual->LL_SetBoneVisible(bone_id, grenadeAttached, TRUE);
+
+	if (m_eShotgunStatus != ALife::eAddonDisabled)
 	{
-		if (IsGrenadeLauncherAttached())
-		{
-			if (!pWeaponVisual->LL_GetBoneVisible(bone_id))
-				pWeaponVisual->LL_SetBoneVisible(bone_id, TRUE, TRUE);
-		}
-		else
-		{
-			isGrenadeLauncherActive = false;
-			if (pWeaponVisual->LL_GetBoneVisible(bone_id))
-				pWeaponVisual->LL_SetBoneVisible(bone_id, FALSE, TRUE);
-		}
+		bone_id = pWeaponVisual->LL_BoneID(wpn_shotgun_launcher);
+		const BOOL shotgunAttached = IsShotgunAttached() ? TRUE : FALSE;
+		if (bone_id != BI_NONE && pWeaponVisual->LL_GetBoneVisible(bone_id) != shotgunAttached)
+			pWeaponVisual->LL_SetBoneVisible(bone_id, shotgunAttached, TRUE);
 	}
-	if (m_eGrenadeLauncherStatus == ALife::eAddonDisabled && bone_id != BI_NONE &&
-		pWeaponVisual->LL_GetBoneVisible(bone_id))
-	{
-		pWeaponVisual->LL_SetBoneVisible(bone_id, FALSE, TRUE);
-		//		Log("gl", pWeaponVisual->LL_GetBoneVisible			(bone_id));
-	}
+
+	if (!IsGrenadeLauncherAttached() && !IsShotgunAttached() && (GrenadeLauncherAttachable() || ShotgunAttachable()))
+		isGrenadeLauncherActive = false;
 
 	pWeaponVisual->CalculateBones_Invalidate();
 	pWeaponVisual->CalculateBones(TRUE);
@@ -3243,6 +3272,10 @@ void CWeapon::AddHUDShootingEffect()
 
 void CWeapon::SetAmmoElapsed(int ammo_count)
 {
+	const CWeaponMagazinedWGrenade* launcher = cast_weapon_magazined_w_grenade();
+	if (launcher && launcher->GetShotgunMode())
+		ammo_count = launcher->ClampShotgunAmmo(ammo_count);
+
 	iAmmoElapsed = ammo_count > 0 ? ammo_count : 0;
 
 	u32 uAmmo = u32(iAmmoElapsed);
@@ -3364,6 +3397,10 @@ float CWeapon::Weight() const
 	if (IsGrenadeLauncherAttached() && GetGrenadeLauncherName().size())
 	{
 		res += pSettings->r_float(GetGrenadeLauncherName(), "inv_weight");
+	}
+	if (m_eShotgunStatus == ALife::eAddonAttachable && IsShotgunAttached() && GetShotgunName().size())
+	{
+		res += pSettings->r_float(GetShotgunName(), "inv_weight");
 	}
 	if (IsScopeAttached() && m_scopes.size())
 	{
@@ -3588,6 +3625,10 @@ u32 CWeapon::Cost() const
 	{
 		res += pSettings->r_u32(GetGrenadeLauncherName(), "cost");
 	}
+	if (m_eShotgunStatus == ALife::eAddonAttachable && IsShotgunAttached() && GetShotgunName().size())
+	{
+		res += pSettings->r_u32(GetShotgunName(), "cost");
+	}
 	if (IsScopeAttached() && m_scopes.size())
 	{
 		res += pSettings->r_u32(GetScopeName(), "cost");
@@ -3626,6 +3667,11 @@ void CWeapon::UpdateSecondVP()
 
 Fmatrix CWeapon::RayTransform()
 {
+	return RayTransform(false);
+}
+
+Fmatrix CWeapon::RayTransform(bool secondary_fire_point)
+{
 	attachable_hud_item* hi = HudItemData();
 	hud_item_measures& measures = hi->m_measures;
 
@@ -3635,8 +3681,9 @@ Fmatrix CWeapon::RayTransform()
 	{
 		// If we're in first-person, use the HUD item transform
 		matrix = hi->m_item_transform;
-		matrix.mulB_43(hi->m_model->LL_GetTransform(measures.m_fire_bone));
-		matrix.mulB_43(Fmatrix().translate(measures.m_fire_point_offset));
+		const bool use_secondary = secondary_fire_point && measures.m_prop_flags.test(hud_item_measures::e_fire_point2);
+		matrix.mulB_43(hi->m_model->LL_GetTransform(use_secondary ? measures.m_fire_bone2 : measures.m_fire_bone));
+		matrix.mulB_43(Fmatrix().translate(use_secondary ? measures.m_fire_point2_offset : measures.m_fire_point_offset));
 	}
 	else
 	{
@@ -3668,7 +3715,7 @@ Fmatrix CWeapon::RayTransform()
 		}
 
 		// Offset by the world-space fire point
-		matrix.mulB_43(Fmatrix().translate(vLoadedFirePoint));
+		matrix.mulB_43(Fmatrix().translate(secondary_fire_point ? vLoadedFirePoint2 : vLoadedFirePoint));
 	}
 
 	ApplyAimModifiers(matrix);

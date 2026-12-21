@@ -32,6 +32,11 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 	if (receiver)
 	{
 		R_ASSERT(receiver->owner);
+		if (type == GE_OWNERSHIP_REJECT && (!SV_Client || SV_Client->ID != sender))
+		{
+			CSE_ALifeItemWeaponMagazinedWGL* weapon = smart_cast<CSE_ALifeItemWeaponMagazinedWGL*>(receiver);
+			if (weapon && weapon->m_supportsUBSG) return;
+		}
 		receiver->OnEvent(P, type, timestamp, sender);
 	};
 
@@ -262,6 +267,25 @@ void xrServer::Process_event(NET_Packet& P, ClientID sender)
 	case GE_ADDON_ATTACH:
 	case GE_ADDON_DETACH:
 		{
+			if (!receiver) break;
+			CSE_ALifeItemWeaponMagazinedWGL* weapon = smart_cast<CSE_ALifeItemWeaponMagazinedWGL*>(receiver);
+			if (weapon && weapon->m_supportsUBSG)
+			{
+				xrClientData* client = ID_to_client(sender);
+				if (!client) break;
+				if (!client->flags.bLocal)
+				{
+					if (!client->owner || weapon->ID_Parent != client->owner->ID) break;
+					if (type == GE_ADDON_ATTACH)
+					{
+						if (P.r_elapsed() < sizeof(u16)) break;
+						const u32 pos = P.r_tell();
+						CSE_Abstract* addon = ID_to_entity(P.r_u16());
+						P.r_seek(pos);
+						if (!addon || addon->ID_Parent != client->owner->ID) break;
+					}
+				}
+			}
 			SendBroadcast(BroadcastCID, P, net_flags(TRUE, TRUE));
 		}
 		break;

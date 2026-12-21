@@ -278,6 +278,7 @@ public:
 	}
 
 protected:
+	bool ImportWeaponData(NET_Packet& P, bool importAmmo = true);
 	bool m_bTriStateReload;
 
 	// a misfire happens, you'll need to rearm weapon
@@ -296,14 +297,19 @@ public:
 	bool IsGrenadeLauncherAttached() const;
 	bool IsScopeAttached() const;
 	bool IsSilencerAttached() const;
-
+	bool IsShotgunAttached() const;
 	virtual bool GrenadeLauncherAttachable();
 	virtual bool ScopeAttachable();
 	virtual bool SilencerAttachable();
-
+	virtual bool ShotgunAttachable();
 	ALife::EWeaponAddonStatus get_GrenadeLauncherStatus() const
 	{
 		return m_eGrenadeLauncherStatus;
+	}
+
+	ALife::EWeaponAddonStatus get_ShotgunStatus() const
+	{
+		return m_eShotgunStatus;
 	}
 
 	ALife::EWeaponAddonStatus get_ScopeStatus() const
@@ -363,6 +369,11 @@ public:
 		return m_sGrenadeLauncherName;
 	}
 
+	const shared_str& GetShotgunName() const
+	{
+		return m_sShotgunName;
+	}
+
 	const shared_str GetScopeName() const
 	{
 		if (m_scopes.size() < 1)
@@ -403,12 +414,14 @@ protected:
 	ALife::EWeaponAddonStatus m_eScopeStatus;
 	ALife::EWeaponAddonStatus m_eSilencerStatus;
 	ALife::EWeaponAddonStatus m_eGrenadeLauncherStatus;
+	ALife::EWeaponAddonStatus m_eShotgunStatus = ALife::eAddonDisabled;
 	bool m_bUseEngineAttachments;
 
 
 	shared_str m_sScopeName;
 	shared_str m_sSilencerName;
 	shared_str m_sGrenadeLauncherName;
+	shared_str m_sShotgunName;
 	// Set only while _G.CWeapon_NetSpawn runs, lets SetSilencerName rename an attached suppressor
 	bool m_bNetSpawnHook = false;
 	// Keeps the baked wpn_silencer bone hidden while a suppressor is attached
@@ -590,6 +603,7 @@ public:
 	void AmmoTypeForEach(const ::luabind::functor<bool>& funct);
 	float GetMagazineWeightScript() const { return GetMagazineWeight(m_magazine); }
 	int GetAmmoCount_forType_Script(LPCSTR type) const { return GetAmmoCount_forType(type); }
+	LPCSTR GetShotgunNameScript() const { return *GetShotgunName(); }
 	int GetAmmoCount_byIndex_Script(u8 i) const { return i < m_ammoTypes.size() ? GetAmmoCount_forType(m_ammoTypes[i]) : 0; }
 	LPCSTR GetGrenadeLauncherNameScript() const { return *GetGrenadeLauncherName(); }
 	LPCSTR GetSilencerNameScript() const { return *GetSilencerName(); }
@@ -701,6 +715,9 @@ public:
 	Fmatrix RayTransform();
 
 protected:
+	Fmatrix RayTransform(bool secondary_fire_point);
+	static void LoadRecoil(LPCSTR section, CameraRecoil& recoil, CameraRecoil& zoomRecoil);
+	static void LoadRecoilDispersion(LPCSTR section, CameraRecoil& recoil, CameraRecoil& zoomRecoil);
 	virtual void UpdateFireDependencies_internal();
 	void UpdateUIScope();
 	void SwitchZoomType();
@@ -858,6 +875,7 @@ public:
 	float GetZoomCamMaxAngleHorz() { return zoom_cam_recoil.MaxAngleHorz; };
 	float GetZoomCamStepAngleHorz() { return zoom_cam_recoil.StepAngleHorz; };
 
+
 	// Setters
 	void SetCamRelaxSpeed(float val) { cam_recoil.RelaxSpeed = val; };
 	void SetCamRelaxSpeed_AI(float val) { cam_recoil.RelaxSpeed_AI = val; };
@@ -875,6 +893,7 @@ public:
 	void SetZoomCamMaxAngleVert(float val) { zoom_cam_recoil.MaxAngleVert = val; };
 	void SetZoomCamMaxAngleHorz(float val) { zoom_cam_recoil.MaxAngleHorz = val; };
 	void SetZoomCamStepAngleHorz(float val) { zoom_cam_recoil.StepAngleHorz = val; };
+
 
 protected:
 	//ôàêòîð óâåëè÷åíèÿ äèñïåðñèè ïðè ìàêñèìàëüíîé èçíîøåíîñòè

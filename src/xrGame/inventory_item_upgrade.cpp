@@ -257,22 +257,31 @@ bool CInventoryItem::install_upgrade_ui(LPCSTR section, bool test)
 	return result;
 }
 
-void CInventoryItem::pre_install_upgrade()
+bool CInventoryItem::pre_install_upgrade()
 {
+	CWeaponMagazinedWGrenade* wg = smart_cast<CWeaponMagazinedWGrenade*>(this);
+	if (wg && wg->get_ShotgunStatus() != ALife::eAddonDisabled)
+	{
+		// Detach unloads the underbarrel and restores rifle mode before rifle unload callbacks can change eligibility.
+		if (wg->ShotgunAttachable() && wg->IsShotgunAttached() && !wg->Detach(wg->GetShotgunName().c_str(), true))
+			return false;
+		if (wg->GrenadeLauncherAttachable() && wg->IsGrenadeLauncherAttached() && !wg->Detach(wg->GetGrenadeLauncherName().c_str(), true))
+			return false;
+	}
+
 	CWeaponMagazined* wm = smart_cast<CWeaponMagazined*>(this);
 	if (wm)
 	{
 		wm->UnloadMagazine();
 
-		CWeaponMagazinedWGrenade* wg = smart_cast<CWeaponMagazinedWGrenade*>(this);
-		if (wg)
+		if (wg && wg->HasUnderbarrel())
 		{
-			if (wg->IsGrenadeLauncherAttached())
-			{
+			// Rifle upgrades must run with the rifle's firing parameters active.
+			const bool shotgunMode = wg->GetShotgunMode();
+			wg->PerformSwitchGL();
+			wg->UnloadMagazine();
+			if (!shotgunMode)
 				wg->PerformSwitchGL();
-				wg->UnloadMagazine();
-				wg->PerformSwitchGL(); // restore state
-			}
 		}
 	}
 
@@ -292,4 +301,5 @@ void CInventoryItem::pre_install_upgrade()
 			weapon->Detach(weapon->GetGrenadeLauncherName().c_str(), true);
 		}
 	}
+	return true;
 }

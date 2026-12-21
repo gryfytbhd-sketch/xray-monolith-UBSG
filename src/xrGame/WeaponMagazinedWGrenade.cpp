@@ -17,7 +17,7 @@
 #	include "phdebug.h"
 #endif
 
-CWeaponMagazinedWGrenade::CWeaponMagazinedWGrenade(ESoundTypes eSoundType) : CWeaponMagazined(eSoundType)
+CWeaponMagazinedWGrenade::CWeaponMagazinedWGrenade(ESoundTypes eSoundType) : CWeaponShellReload(eSoundType)
 {
 	m_ammoType2 = 0;
 	m_bGrenadeMode = false;
@@ -31,6 +31,8 @@ BOOL g_aimmode_remember = 1;
 
 void CWeaponMagazinedWGrenade::Load(LPCSTR section)
 {
+	m_supportsUBSG = READ_IF_EXISTS(pSettings, r_s32, section, "underbarrel_shotgun_status", 0) != 0;
+	if (m_supportsUBSG) return ubsg_Load(section);
 	inherited::Load(section);
 	CRocketLauncher::Load(section);
 
@@ -66,11 +68,13 @@ void CWeaponMagazinedWGrenade::Load(LPCSTR section)
 
 void CWeaponMagazinedWGrenade::net_Destroy()
 {
+	if (m_supportsUBSG) return ubsg_net_Destroy();
 	inherited::net_Destroy();
 }
 
 BOOL CWeaponMagazinedWGrenade::net_Spawn(CSE_Abstract* DC)
 {
+	if (m_supportsUBSG) return ubsg_net_Spawn(DC);
 	CSE_ALifeItemWeapon* const weapon = smart_cast<CSE_ALifeItemWeapon*>(DC);
 	R_ASSERT(weapon);
 	if (IsGameTypeSingle())
@@ -123,6 +127,7 @@ BOOL CWeaponMagazinedWGrenade::net_Spawn(CSE_Abstract* DC)
 
 void CWeaponMagazinedWGrenade::switch2_Reload()
 {
+	if (m_supportsUBSG) return ubsg_switch2_Reload();
 	VERIFY(GetState() == eReload);
 	if (m_bGrenadeMode)
 	{
@@ -137,6 +142,7 @@ void CWeaponMagazinedWGrenade::switch2_Reload()
 
 void CWeaponMagazinedWGrenade::OnShot()
 {
+	if (m_supportsUBSG) return ubsg_OnShot();
 	if (m_bGrenadeMode)
 	{
 		PlayAnimShoot();
@@ -156,6 +162,8 @@ void CWeaponMagazinedWGrenade::OnShot()
 
 void CWeaponMagazinedWGrenade::PlayAnimFireModeSwitch()
 {
+	if (m_supportsUBSG && IsShotgunAttached())
+		return ubsg_PlayAnimFireModeSwitch();
 	if (IsGrenadeLauncherAttached())
 	{
 		if (!m_bGrenadeMode)
@@ -186,6 +194,7 @@ void CWeaponMagazinedWGrenade::PlayAnimFireModeSwitch()
 
 bool CWeaponMagazinedWGrenade::SwitchMode(bool force)
 {
+	if (m_supportsUBSG) return ubsg_SwitchMode(force);
 	bool bUsefulStateToSwitch = (eIdle == GetState() && !IsPending());
 
 	if (!force && !bUsefulStateToSwitch)
@@ -213,6 +222,7 @@ extern BOOL useSeparateUBGLKeybind;
 extern BOOL g_launcher_dynamic_range_zoom;
 void CWeaponMagazinedWGrenade::PerformSwitchGL()
 {
+	if (m_supportsUBSG) return PerformSwitchSG();
 	m_bGrenadeMode = !m_bGrenadeMode;
 
 	if (useSeparateUBGLKeybind) {
@@ -252,7 +262,10 @@ void CWeaponMagazinedWGrenade::PerformSwitchGL()
 
 void CWeaponMagazinedWGrenade::SetAmmoElapsed2(int ammo_count)
 {
-	iAmmoElapsed2 = ammo_count;
+	if (m_supportsUBSG && !m_bShotgunMode && !m_secondaryIsGrenade)
+		ammo_count = ClampShotgunAmmo(ammo_count);
+
+	iAmmoElapsed2 = u16(clampr(ammo_count, 0, 0xffff));
 
 	u32 uAmmo = u32(iAmmoElapsed2);
 
@@ -284,6 +297,7 @@ void CWeaponMagazinedWGrenade::AmmoTypeForEach2(const ::luabind::functor<bool> &
 
 bool CWeaponMagazinedWGrenade::Action(u16 cmd, u32 flags)
 {
+	if (m_supportsUBSG) return ubsg_Action(cmd, flags);
 	if (m_bGrenadeMode && cmd == kWPN_FIRE)
 	{
 		if (IsPending())
@@ -329,6 +343,7 @@ bool CWeaponMagazinedWGrenade::Action(u16 cmd, u32 flags)
 
 void CWeaponMagazinedWGrenade::state_Fire(float dt)
 {
+	if (m_supportsUBSG) return ubsg_state_Fire(dt);
 	VERIFY(fOneShotTime > 0.f);
 
 	//режим стрельбы подствольника
@@ -363,6 +378,7 @@ void CWeaponMagazinedWGrenade::state_Fire(float dt)
 
 void CWeaponMagazinedWGrenade::OnEvent(NET_Packet& P, u16 type)
 {
+	if (m_supportsUBSG) return ubsg_OnEvent(P, type);
 	inherited::OnEvent(P, type);
 	u16 id;
 	switch (type)
@@ -393,6 +409,7 @@ void CWeaponMagazinedWGrenade::OnEvent(NET_Packet& P, u16 type)
 
 void CWeaponMagazinedWGrenade::LaunchGrenade()
 {
+	if (m_supportsUBSG) return ubsg_LaunchGrenade();
 	if (!getRocketCount()) return;
 	R_ASSERT(m_bGrenadeMode);
 	{
@@ -500,6 +517,7 @@ void CWeaponMagazinedWGrenade::LaunchGrenade()
 
 void CWeaponMagazinedWGrenade::FireEnd()
 {
+	if (m_supportsUBSG) return ubsg_FireEnd();
 	if (m_bGrenadeMode)
 	{
 		CWeapon::FireEnd();
@@ -518,6 +536,7 @@ void CWeaponMagazinedWGrenade::OnMagazineEmpty()
 
 void CWeaponMagazinedWGrenade::ReloadMagazine()
 {
+	if (m_supportsUBSG) return ubsg_ReloadMagazine();
 	inherited::ReloadMagazine();
 
 	//перезарядка подствольного гранатомета
@@ -531,6 +550,7 @@ void CWeaponMagazinedWGrenade::ReloadMagazine()
 
 void CWeaponMagazinedWGrenade::OnStateSwitch(u32 S, u32 oldState)
 {
+	if (m_supportsUBSG) return ubsg_OnStateSwitch(S, oldState);
 	switch (S)
 	{
 	case eSwitch:
@@ -550,6 +570,7 @@ void CWeaponMagazinedWGrenade::OnStateSwitch(u32 S, u32 oldState)
 
 void CWeaponMagazinedWGrenade::OnAnimationEnd(u32 state)
 {
+	if (m_supportsUBSG) return ubsg_OnAnimationEnd(state);
 	switch (state)
 	{
 	case eSwitch:
@@ -570,6 +591,7 @@ void CWeaponMagazinedWGrenade::OnAnimationEnd(u32 state)
 
 void CWeaponMagazinedWGrenade::OnH_B_Independent(bool just_before_destroy)
 {
+	if (m_supportsUBSG) return ubsg_OnH_B_Independent(just_before_destroy);
 	inherited::OnH_B_Independent(just_before_destroy);
 
 	SetPending(FALSE);
@@ -584,6 +606,7 @@ bool CWeaponMagazinedWGrenade::CanAttach(PIItem pIItem)
 {
 	if (!m_bUseEngineAttachments)
 		return false;
+	if (m_supportsUBSG) return ubsg_CanAttach(pIItem);
 
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
 
@@ -600,6 +623,7 @@ bool CWeaponMagazinedWGrenade::CanDetach(LPCSTR item_section_name)
 {
 	if (!m_bUseEngineAttachments)
 		return false;
+	if (m_supportsUBSG) return ubsg_CanDetach(item_section_name);
 
 	if (ALife::eAddonAttachable == m_eGrenadeLauncherStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher) &&
@@ -611,6 +635,7 @@ bool CWeaponMagazinedWGrenade::CanDetach(LPCSTR item_section_name)
 
 bool CWeaponMagazinedWGrenade::Attach(PIItem pIItem, bool b_send_event)
 {
+	if (m_supportsUBSG) return m_bUseEngineAttachments && ubsg_Attach(pIItem, b_send_event);
 	CGrenadeLauncher* pGrenadeLauncher = smart_cast<CGrenadeLauncher*>(pIItem);
 
 	if (pGrenadeLauncher &&
@@ -642,6 +667,7 @@ bool CWeaponMagazinedWGrenade::Attach(PIItem pIItem, bool b_send_event)
 
 bool CWeaponMagazinedWGrenade::Detach(LPCSTR item_section_name, bool b_spawn_item)
 {
+	if (m_supportsUBSG) return m_bUseEngineAttachments && ubsg_Detach(item_section_name, b_spawn_item);
 	if (ALife::eAddonAttachable == m_eGrenadeLauncherStatus &&
 		0 != (m_flagsAddOnState & CSE_ALifeItemWeapon::eWeaponAddonGrenadeLauncher) &&
 		!xr_strcmp(*m_sGrenadeLauncherName, item_section_name))
@@ -673,6 +699,7 @@ void CWeaponMagazinedWGrenade::InitAddons()
 {
 	if (!m_bUseEngineAttachments)
 		return;
+	if (m_supportsUBSG) return ubsg_InitAddons();
 
 	inherited::InitAddons();
 
@@ -725,6 +752,7 @@ void CWeaponMagazinedWGrenade::ResetLauncherKoeffs()
 
 bool CWeaponMagazinedWGrenade::UseScopeTexture()
 {
+	if (m_supportsUBSG) return ubsg_UseScopeTexture();
 	if (IsGrenadeLauncherAttached() && m_bGrenadeMode) return false;
 
 	return true;
@@ -732,6 +760,7 @@ bool CWeaponMagazinedWGrenade::UseScopeTexture()
 
 float CWeaponMagazinedWGrenade::CurrentZoomFactor()
 {
+	if (m_supportsUBSG) return ubsg_CurrentZoomFactor();
 	if (IsGrenadeLauncherAttached() && m_bGrenadeMode) return m_zoom_params.m_fScopeZoomFactor;
 	return inherited::CurrentZoomFactor();
 }
@@ -739,6 +768,8 @@ float CWeaponMagazinedWGrenade::CurrentZoomFactor()
 //виртуальные функции для проигрывания анимации HUD
 void CWeaponMagazinedWGrenade::PlayAnimShow()
 {
+	if (m_supportsUBSG && IsShotgunAttached())
+		return ubsg_PlayAnimShow();
 	VERIFY(GetState() == eShowing);
 	if (IsGrenadeLauncherAttached())
 	{
@@ -760,6 +791,8 @@ void CWeaponMagazinedWGrenade::PlayAnimShow()
 
 void CWeaponMagazinedWGrenade::PlayAnimHide()
 {
+	if (m_supportsUBSG && IsShotgunAttached())
+		return ubsg_PlayAnimHide();
 	VERIFY(GetState() == eHiding);
 
 	if (IsGrenadeLauncherAttached())
@@ -778,6 +811,8 @@ void CWeaponMagazinedWGrenade::PlayAnimHide()
 
 void CWeaponMagazinedWGrenade::PlayAnimReload()
 {
+	if (m_supportsUBSG && IsShotgunAttached())
+		return ubsg_PlayAnimReload();
 	VERIFY(GetState() == eReload);
 
 #ifdef NEW_ANIMS //AVO: use new animations
@@ -821,6 +856,8 @@ void CWeaponMagazinedWGrenade::PlayAnimReload()
 
 void CWeaponMagazinedWGrenade::PlayAnimIdle()
 {
+	if (m_supportsUBSG && IsShotgunAttached())
+		return ubsg_PlayAnimIdle();
 	if (GetState() == eSwitch)
 		return;
 
@@ -919,6 +956,8 @@ void CWeaponMagazinedWGrenade::PlayAnimIdle()
 
 void CWeaponMagazinedWGrenade::PlayAnimShoot()
 {
+	if (m_supportsUBSG && IsShotgunAttached())
+		return ubsg_PlayAnimShoot();
 	if (m_bGrenadeMode)
 	{
 		if (iAmmoElapsed > 1 || !HudAnimationExist("anm_shot_g_l"))
@@ -961,6 +1000,8 @@ void CWeaponMagazinedWGrenade::PlayAnimShoot()
 
 void CWeaponMagazinedWGrenade::PlayAnimModeSwitch()
 {
+	if (m_supportsUBSG && IsShotgunAttached())
+		return ubsg_PlayAnimModeSwitch();
 	if (m_bGrenadeMode)
 		iAmmoElapsed == 0 && HudAnimationExist("anm_switch_g_empty")
 		? PlayHUDMotion("anm_switch_g_empty", TRUE, this, eSwitch)
@@ -973,6 +1014,8 @@ void CWeaponMagazinedWGrenade::PlayAnimModeSwitch()
 
 bool CWeaponMagazinedWGrenade::TryPlayAnimBore()
 {
+	if (m_supportsUBSG && IsShotgunAttached())
+		return ubsg_TryPlayAnimBore();
 	if (IsGrenadeLauncherAttached())
 	{
 		if (m_bGrenadeMode)
@@ -1018,6 +1061,7 @@ void CWeaponMagazinedWGrenade::UpdateGrenadeVisibility(bool visibility)
 
 void CWeaponMagazinedWGrenade::save(NET_Packet& output_packet)
 {
+	if (m_supportsUBSG) return ubsg_save(output_packet);
 	inherited::save(output_packet);
 	save_data(m_bGrenadeMode, output_packet);
 	save_data(m_magazine2.size(), output_packet);
@@ -1025,6 +1069,7 @@ void CWeaponMagazinedWGrenade::save(NET_Packet& output_packet)
 
 void CWeaponMagazinedWGrenade::load(IReader& input_packet)
 {
+	if (m_supportsUBSG) return ubsg_load(input_packet);
 	inherited::load(input_packet);
 	bool b;
 	load_data(b, input_packet);
@@ -1054,6 +1099,7 @@ void CWeaponMagazinedWGrenade::load(IReader& input_packet)
 
 void CWeaponMagazinedWGrenade::net_Export(NET_Packet& P)
 {
+	if (m_supportsUBSG) return ubsg_net_Export(P);
 	P.w_u8(m_bGrenadeMode ? 1 : 0);
 
 	inherited::net_Export(P);
@@ -1061,6 +1107,7 @@ void CWeaponMagazinedWGrenade::net_Export(NET_Packet& P)
 
 void CWeaponMagazinedWGrenade::net_Import(NET_Packet& P)
 {
+	if (m_supportsUBSG) return ubsg_net_Import(P);
 	bool NewMode = FALSE;
 	NewMode = !!P.r_u8();
 	if (NewMode != m_bGrenadeMode)
@@ -1071,6 +1118,7 @@ void CWeaponMagazinedWGrenade::net_Import(NET_Packet& P)
 
 float CWeaponMagazinedWGrenade::Weight() const
 {
+	if (m_supportsUBSG) return ubsg_Weight();
 	float res = inherited::Weight();
 	res += GetMagazineWeight(m_magazine2);
 
@@ -1086,16 +1134,13 @@ bool CWeaponMagazinedWGrenade::IsNecessaryItem(const shared_str& item_sect)
 
 u8 CWeaponMagazinedWGrenade::GetCurrentHudOffsetIdx()
 {
-	bool b_aiming = ((IsZoomed() && m_zoom_params.m_fZoomRotationFactor <= 1.f) ||
-		(!IsZoomed() && m_zoom_params.m_fZoomRotationFactor > 0.f));
-
 	if (m_bHandleCustomHudOffset)
 		return 8;
 	else if (Actor()->is_safemode())
 		return 4;
 	else if (!IsZoomed())
 		return 0;
-	else if (m_bGrenadeMode)
+	else if (m_bGrenadeMode || GetShotgunMode())
 		return 2;
 	else if (m_zoomtype == 1)
 		return 3;
@@ -1105,6 +1150,7 @@ u8 CWeaponMagazinedWGrenade::GetCurrentHudOffsetIdx()
 
 bool CWeaponMagazinedWGrenade::install_upgrade_ammo_class(LPCSTR section, bool test)
 {
+	if (m_supportsUBSG) return ubsg_install_upgrade_ammo_class(section, test);
 	LPCSTR str;
 
 	bool result = process_if_exists(section, "ammo_mag_size", &CInifile::r_s32, iMagazineSize2, test);
@@ -1133,6 +1179,7 @@ bool CWeaponMagazinedWGrenade::install_upgrade_ammo_class(LPCSTR section, bool t
 
 bool CWeaponMagazinedWGrenade::install_upgrade_impl(LPCSTR section, bool test)
 {
+	if (m_supportsUBSG) return ubsg_install_upgrade_impl(section, test);
 	LPCSTR str;
 	bool result = inherited::install_upgrade_impl(section, test);
 
@@ -1190,6 +1237,7 @@ void CWeaponMagazinedWGrenade::net_Spawn_install_upgrades(Upgrades_type saved_up
 
 bool CWeaponMagazinedWGrenade::GetBriefInfo(II_BriefInfo& info)
 {
+	if (m_supportsUBSG) return ubsg_GetBriefInfo(info);
 	VERIFY(m_pInventory);
 	/*
 	    if(!inherited::GetBriefInfo(info))
@@ -1313,6 +1361,7 @@ int CWeaponMagazinedWGrenade::GetAmmoCount2(u8 ammo2_type) const
 #ifdef CROCKETLAUNCHER_CHANGE
 void CWeaponMagazinedWGrenade::UnloadRocket()
 {
+	if (m_supportsUBSG) return ubsg_UnloadRocket();
 	while (getRocketCount() > 0)
 	{
 		NET_Packet P;
